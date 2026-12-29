@@ -47,11 +47,15 @@ left, right = st.columns([1, 1], gap="large")
 # --- Saisie ----------------------------------------------------------------------
 with left:
     pkeys = [p.key for p in spec.PATIENTS]
+    # Libellés courts dans le sélecteur (sinon 3 libellés longs débordent la colonne) ;
+    # la description complète du patient choisi est rappelée en légende juste en dessous.
     sel_key = st.segmented_control(
         t("patient_ref", lang), pkeys, default=spec.DEFAULT_PATIENT_KEY,
-        format_func=lambda k: spec.PATIENTS_BY_KEY[k].label[lang], key="patient_sel",
+        format_func=lambda k: (spec.PATIENTS_BY_KEY[k].short or spec.PATIENTS_BY_KEY[k].label)[lang],
+        key="patient_sel",
     ) or spec.DEFAULT_PATIENT_KEY
     patient = spec.PATIENTS_BY_KEY[sel_key]
+    st.caption(patient.label[lang])
     sfx = sel_key  # suffixe des clés de widgets : change le formulaire quand on change de patient
 
     tab_fu, tab_pat = st.tabs([t("sec_followup", lang), t("sec_patient", lang)])
@@ -68,6 +72,21 @@ with left:
                 lbl, min_value=m.min_value, max_value=m.max_value,
                 step=m.step, format="%d" if m.step >= 1 else "%.2f",
             )
+        # Données du manuscrit, en lecture seule : point de comparaison fixe, distinct de la saisie.
+        # Grisé (fond + texte gris) pour signaler qu'il ne se modifie pas ; cellule vide = non mesuré.
+        # Patient vierge : aucun suivi de référence à afficher, on passe directement à la saisie.
+        if not patient.follow.empty:
+            st.markdown(f"<div class='wr-muted'>{t('ref_table_header', lang)}</div>", unsafe_allow_html=True)
+            _ref_fmt = {spec.TIME_COL: "{:.1f}"}
+            for m in spec.MARKERS:
+                _ref_fmt[m.input_col] = "{:.0f}" if m.step >= 1 else "{:.2f}"
+            _ref_grey = (patient.follow.style
+                         .set_properties(**{"color": wiser.GREY, "background-color": wiser.GREY_LIGHT})
+                         .format(_ref_fmt, na_rep=""))
+            st.dataframe(_ref_grey, hide_index=True, column_config=col_cfg, width="stretch")
+
+        # Copie de travail éditable : l'en-tête signale que ce second tableau, lui, se modifie.
+        st.markdown(f"<div class='wr-muted'>{t('editable_table_header', lang)}</div>", unsafe_allow_html=True)
         follow = st.data_editor(
             patient.follow.copy(), num_rows="dynamic", hide_index=True,
             column_config=col_cfg, width="stretch", key=f"follow_{sfx}",
@@ -101,6 +120,10 @@ with left:
                 help=b.help[lang] if b.help else None, key=f"bin_{b.name}_{sfx}",
             ) else 0
 
+    # --- Paramètres de prédiction : IC 95 % par Monte-Carlo (désactivé par défaut, plus lent) ---
+    simulate = st.toggle(t("ci_toggle", lang), key="show_ci", help=t("ci_help", lang))
+    n_sim = 100   # nombre de tirages Monte-Carlo (ignoré si l'IC est désactivé)
+
 # Évènement fixé à l'échec du greffon : le risque concurrent de décès n'est pas affiché
 event = spec.EVENTS[0].key
 
@@ -123,8 +146,6 @@ def landmark_slider():
 
 
 horizon = 5.0      # horizon de prédiction fixé à 5 ans (curseur retiré)
-simulate = False   # intervalle de confiance Monte-Carlo retiré
-n_sim = 50
 
 DEBOUNCE_S = 2.0   # secondes d'inactivité du tableau avant recalcul automatique
 
@@ -151,7 +172,7 @@ long_dict = spec.encode_longitudinal(1, used)
 missing = [m.label[lang] for m in spec.MARKERS if long_dict[m.key].empty]
 
 # Signatures séparées : le formulaire (tout sauf le tableau) et le tableau de suivi.
-form_sig = _sig([baseline_df.to_dict(), event, round(landmark, 4), horizon, sel_key])
+form_sig = _sig([baseline_df.to_dict(), event, round(landmark, 4), horizon, sel_key, simulate, n_sim])
 table_sig = _sig(follow.to_dict())
 inputs_sig = _sig([form_sig, table_sig])
 
@@ -196,13 +217,19 @@ if act:
                     )
                     if np.isfinite(ref_tmp["pi"].to_numpy()).all():
                         ref_res = ref_tmp
+                # Espérance des marqueurs (tendance) : une courbe par marqueur. Isolée dans
+                # son propre try pour qu'un échec ne bloque pas l'affichage de la prédiction.
+                try:
+                    trends = predict.predict_trends(get_model(), baseline_df, long_dict, landmark, horizon)
+                except Exception:
+                    trends = None
             if not np.isfinite(res["pi"].to_numpy()).all():
                 st.session_state.pop("result", None)
                 st.session_state.error = t("err_nan", lang)
             else:
                 st.session_state.result = dict(res=res, elapsed=elapsed, sig=inputs_sig, form_sig=form_sig,
                                                event=event, landmark=landmark, simulate=simulate, horizon=horizon,
-                                               ref_res=ref_res, patient_key=sel_key)
+                                               ref_res=ref_res, patient_key=sel_key, trends=trends)
                 st.session_state.error = None
         except Exception as e:  # prototype : on affiche l'erreur telle quelle
             st.session_state.pop("result", None)
@@ -227,12 +254,15 @@ with right:
     else:
         res = r["res"]
         evt_label = next(e.label[lang] for e in spec.EVENTS if e.key == r["event"])
-        items = []
-        for d in [x for x in (1, 3, 5) if x <= r["horizon"]] or [r["horizon"]]:
-            p = predict.risk_at(res, d)
-            items.append((f"{p:.0%}", t("risk_at", lang, d=f"{d:g}", s="s" if d > 1 else ""), "pink"))
-        items.append((f"{r['elapsed']:.1f} s", t("compute_time", lang), "grey"))
-        wiser.pills(items)
+        # Score mis en avant : uniquement le risque à 5 ans (horizon validé méthodologiquement).
+        d_score = min(5.0, r["horizon"])
+        p5 = predict.risk_at(res, d_score)
+        lm5 = r["landmark"]
+        wiser.score_hero(
+            f"{p5:.0%}", t("score_eyebrow", lang), evt_label,
+            t("score_caption", lang, t=lm5, s="s" if lm5 > 1 else ""),
+            note=t("score_note", lang),
+        )
 
         # Graphique multi-panneaux (comme la Figure 6) : un panneau par marqueur + le risque
         lm = r["landmark"]
@@ -242,16 +272,18 @@ with right:
         ref_res = r.get("ref_res")
         ref_patient = spec.PATIENTS_BY_KEY.get(r.get("patient_key"))
         ref_follow = ref_patient.follow if ref_patient is not None else None
+        # Dernier panneau (probabilité) doté d'un axe secondaire à droite.
+        specs = [[{}] for _ in range(n)] + [[{"secondary_y": True}]]
         fig = make_subplots(rows=n + 1, cols=1, shared_xaxes=True,
-                            vertical_spacing=0.05, row_heights=[0.2] * n + [0.4])
+                            vertical_spacing=0.05, row_heights=[0.2] * n + [0.4], specs=specs)
 
         for i, m in enumerate(markers, start=1):
             obs = follow.dropna(subset=[m.input_col])
             before = obs[obs[spec.TIME_COL] <= lm + 1e-9]
             after = obs[obs[spec.TIME_COL] > lm + 1e-9]
             fig.add_trace(go.Scatter(
-                x=before[spec.TIME_COL], y=before[m.input_col], mode="markers+lines", showlegend=False,
-                marker=dict(color=wiser.PURPLE, size=7), line=dict(color=wiser.PURPLE_MEDIUM, width=1),
+                x=before[spec.TIME_COL], y=before[m.input_col], mode="markers", showlegend=False,
+                marker=dict(color=wiser.PURPLE, size=7),
                 hovertemplate="%{x:.2f} : %{y}<extra></extra>",
             ), row=i, col=1)
             if len(after):
@@ -263,10 +295,26 @@ with right:
                 robs = ref_follow.dropna(subset=[m.input_col])
                 robs = robs[robs[spec.TIME_COL] <= lm + 1e-9]
                 fig.add_trace(go.Scatter(
-                    x=robs[spec.TIME_COL], y=robs[m.input_col], mode="lines+markers", showlegend=False,
-                    line=dict(color=wiser.BLACK, width=1, dash="dot"),
+                    x=robs[spec.TIME_COL], y=robs[m.input_col], mode="markers", showlegend=False,
                     marker=dict(color=wiser.BLACK, size=5, symbol="circle-open"), opacity=0.45,
                     hoverinfo="skip",
+                ), row=i, col=1)
+            # Espérance E[y(t)] du marqueur : trait plein jusqu'à t (ajustement), pointillés
+            # au-delà (prévision sur l'horizon). Légende affichée une seule fois (1er panneau).
+            trends = r.get("trends") or {}
+            if m.key in trends:
+                tx, ty = trends[m.key]
+                fit = tx <= lm + 1e-9
+                fcast = tx >= lm - 1e-9
+                fig.add_trace(go.Scatter(
+                    x=tx[fit], y=ty[fit], mode="lines", showlegend=(i == 1), name=t("trend_curve", lang),
+                    line=dict(color=wiser.PURPLE_MEDIUM, width=2),
+                    hovertemplate="%{x:.2f} : %{y:.3g}<extra></extra>",
+                ), row=i, col=1)
+                fig.add_trace(go.Scatter(
+                    x=tx[fcast], y=ty[fcast], mode="lines", showlegend=False,
+                    line=dict(color=wiser.PURPLE_MEDIUM, width=2, dash="dot"),
+                    hovertemplate="%{x:.2f} : %{y:.3g}<extra></extra>",
                 ), row=i, col=1)
             fig.update_yaxes(title_text=f"{m.label[lang]}<br>({m.unit})" if m.unit else m.label[lang],
                              title_font=dict(size=11), color=wiser.PURPLE, row=i, col=1)
@@ -283,7 +331,8 @@ with right:
             lo = np.concatenate([[0], res["lower"].to_numpy()])
             fig.add_trace(go.Scatter(x=x, y=hi, line=dict(width=0), showlegend=False, hoverinfo="skip"), row=rrow, col=1)
             fig.add_trace(go.Scatter(x=x, y=lo, line=dict(width=0), fill="tonexty",
-                                     fillcolor="rgba(252,19,105,0.15)", showlegend=False, hoverinfo="skip"), row=rrow, col=1)
+                                     fillcolor="rgba(252,19,105,0.15)", name=t("ci", lang),
+                                     showlegend=True, hoverinfo="skip"), row=rrow, col=1)
         fig.add_trace(go.Scatter(
             x=x, y=np.concatenate([[0], res["pi"].to_numpy()]), mode="lines", showlegend=True,
             name=t("current_curve", lang),
@@ -296,10 +345,13 @@ with right:
                 name=t("ref_curve", lang), line=dict(color=wiser.BLACK, width=2, dash="dot"),
                 hovertemplate="%{x:.2f} : %{y:.1%}<extra></extra>",
             ), row=rrow, col=1)
-        _refmax = float(ref_res["pi"].max()) if ref_res is not None else 0.0
-        ymax = float(min(1.0, max(0.2, _refmax, res[["upper" if r["simulate"] else "pi"]].max().iloc[0]) * 1.15))
-        fig.update_yaxes(range=[0, ymax], tickformat=".0%", title_text=t("cif", lang),
-                         title_font=dict(size=11), color=wiser.PINK, row=rrow, col=1)
+        # Échelle fixe 0–100 % à gauche ; même échelle en décimal (0 à 1) ajoutée à droite.
+        fig.update_yaxes(range=[0, 1], tickformat=".0%", title_text=t("cif", lang),
+                         title_font=dict(size=11), color=wiser.PINK, row=rrow, col=1, secondary_y=False)
+        fig.add_trace(go.Scatter(x=[x[0]], y=[0.0], mode="markers", marker=dict(opacity=0),
+                                 showlegend=False, hoverinfo="skip"), row=rrow, col=1, secondary_y=True)
+        fig.update_yaxes(range=[0, 1], tickformat=".1f", title_text=t("cif_prob", lang),
+                         title_font=dict(size=11), color=wiser.PINK, row=rrow, col=1, secondary_y=True)
 
         # Ligne de landmark (t) et plage de temps communes à tous les panneaux
         for i in range(1, n + 2):

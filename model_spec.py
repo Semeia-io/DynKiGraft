@@ -65,6 +65,9 @@ class Marker:
     short: Optional[dict] = None  # libellé court pour l'en-tête du tableau (défaut : label)
     unit: str = ""
     transform: Callable[[pd.Series], pd.Series] = _identity
+    # inverse : model_col -> input_col (échelle modèle -> échelle clinique), pour tracer la
+    # tendance E[y(t)] renvoyée par JointModel.predict_longitudinal dans l'unité du marqueur.
+    inverse: Callable[[pd.Series], pd.Series] = _identity
     model_space: bool = True      # True : la saisie EST déjà model_col (pas de transformation)
     kind: str = "numeric"
     min_value: Optional[float] = None
@@ -82,6 +85,7 @@ MARKERS = [
         model_col="log_creat",
         time_var="Tsuivi_PostM12",
         transform=lambda s: np.log(s.astype(float)),   # log_creat = log(creat)
+        inverse=lambda s: np.exp(s),                    # creat = exp(log_creat)
         model_space=False,
         label={"fr": "Créatinine", "en": "Creatinine"},
         short={"fr": "Créat.", "en": "Creat."},
@@ -95,6 +99,7 @@ MARKERS = [
         model_col="log_protU_1",
         time_var="Tsuivi_PostM12",
         transform=lambda s: np.log(s.astype(float) + 1.0),   # log_protU_1 = log(protU + 1)
+        inverse=lambda s: np.exp(s) - 1.0,                    # protU = exp(log_protU_1) - 1
         model_space=False,
         label={"fr": "Protéinurie", "en": "Proteinuria"},
         short={"fr": "Prot.", "en": "Prot."},
@@ -269,28 +274,35 @@ def encode_longitudinal(patient_id, follow_up: pd.DataFrame) -> dict:
 
 
 # ============================================================================================
-# Patient par défaut — Patient B du manuscrit (Figure 6, page 38)
+# Patient par défaut — Patient B du manuscrit (Figure 6)
 # ============================================================================================
-# Suivi longitudinal lu sur la Figure 6 : créatinine croissante (137 -> 286 µmol/L), protéinurie
-# faible puis ~0,39 g/j à 6 ans, DSA anti-HLA II apparaissant vers 4,9 ans. Le temps est exprimé
-# en années depuis M12 (= année post-greffe − 1) : les visites « 1 à 6 ans post-greffe » du
-# manuscrit correspondent à t_postM12 = 0 à 5. Valeurs approximées depuis la figure.
+# Données longitudinales RELEVÉES sur la Figure 6 du manuscrit (« Manuscrit - v33.docx »),
+# recoupées avec le texte : SCr 137 µmol/L à 1 an croissant jusqu'à 286 à 6 ans ; protéinurie
+# faible puis 0,39 g/j à 6 ans ; immunisation anti-HLA II observée à 6 ans (texte : depuis ~4,9 ans).
+# Le temps est exprimé en années depuis M12 (= année post-greffe − 1) : les visites « 1 à 6 ans
+# post-greffe » de l'article correspondent à t_postM12 = 0 à 5. Tous les marqueurs ne sont pas
+# mesurés à chaque visite : une cellule NaN = marqueur non mesuré à cette visite dans l'article
+# (protéinurie aux visites 1/4/6 ; DSA anti-HLA II mesuré sauf à l'année 5, positif à l'année 6).
 DEFAULT_FOLLOW = pd.DataFrame({
-    TIME_COL:       [0.0,  1.0,  2.0,  3.0,  4.0,  5.0],
-    "creat":        [137., 170., 195., 225., 255., 286.],   # µmol/L
-    "protU":        [0.1,  0.1,  0.1,  0.15, 0.25, 0.39],    # g/jour
-    "mfi_2000_II":  [0,    0,    0,    0,    1,    1],        # DSA anti-HLA II > 2000 (binaire)
+    TIME_COL:       [0.0,   1.0,    2.0,    3.0,   4.0,    5.0],     # années 1 à 6 post-greffe
+    "creat":        [137.,  190.,   195.,   245.,  300.,   286.],   # µmol/L (SCr, croissante)
+    "protU":        [0.20,  np.nan, np.nan, 0.10,  np.nan, 0.39],   # g/jour — mesurée aux visites 1, 4, 6
+    "mfi_2000_II":  [0.,    0.,     0.,     0.,    np.nan, 1.],      # DSA anti-HLA II > 2000 : positif à 6 ans
 })
 
-# Patient A du manuscrit (Figure 5, page 37) : patient stable, pas d'échec de greffon.
-# 41 ans, dialyse péritonéale, donneur 41... non : donneur 22 ans (DCD non cérébrovasc.),
-# créatinine donneur 109, créatinine 3 mois 94. SCr stable ~105-112, protéinurie faible, pas de DSA II.
+# Patient A du manuscrit (Figure 5) : greffon stable, pas d'échec. 41 ans, dialyse péritonéale,
+# donneur décédé de 22 ans (non cérébrovasc.). Données longitudinales relevées sur la Figure 5 :
+# SCr stable ~95-113 µmol/L, protéinurie faible, aucun DSA anti-HLA II sur tout le suivi.
 FOLLOW_A = pd.DataFrame({
-    TIME_COL:       [0.0,  1.0,  2.0,  3.0,  4.0,  5.0],
-    "creat":        [108., 110., 106., 112., 108., 110.],   # µmol/L (stable, lu sur la Figure 5)
-    "protU":        [0.05, 0.05, 0.08, 0.05, 0.1,  0.08],   # g/jour (faible)
-    "mfi_2000_II":  [0,    0,    0,    0,    0,    0],        # pas de DSA anti-HLA II
+    TIME_COL:       [0.0,   1.0,   2.0,   3.0,    4.0,    5.0],      # années 1 à 6 post-greffe
+    "creat":        [108.,  113.,  103.,  103.,   95.,    95.],     # µmol/L (SCr, stable)
+    "protU":        [0.08,  0.10,  0.08,  np.nan, np.nan, 0.05],    # g/jour — mesurée aux visites 1, 2, 3, 6
+    "mfi_2000_II":  [0,     0,     0,     0,      0,      0],        # pas de DSA anti-HLA II
 })
+
+# Patient vierge — aucune donnée de suivi, à saisir intégralement par l'utilisateur.
+# Mêmes colonnes/types que les suivis du manuscrit, mais sans aucune ligne.
+BLANK_FOLLOW = DEFAULT_FOLLOW.iloc[0:0].copy()
 
 
 @dataclass
@@ -301,6 +313,7 @@ class Patient:
     binary: dict      # {nom: 0/1}
     categ: dict       # {clé catégorielle: index de modalité}
     follow: pd.DataFrame
+    short: Optional[dict] = None   # libellé court pour le sélecteur (défaut : label)
 
 
 # Deux patients illustratifs du manuscrit (pseudonymisés). Patient A (p.37) en 1er,
@@ -312,6 +325,7 @@ PATIENTS = [
         binary={"ante_2008": 0, "anteCardioVasc": 0, "anteDiab": 0, "delayedGraftFunc": 0, "Rejet_1an": 0},
         categ={"typeD_ext": 1, "techEpu3cl": 2},   # DCD non cérébrovasc. ; dialyse péritonéale
         follow=FOLLOW_A,
+        short={"fr": "Patient A", "en": "Patient A"},
     ),
     Patient(
         "B", {"fr": "Patient B — échec du greffon (Fig. 6, p. 38)", "en": "Patient B — graft failure (Fig. 6, p. 38)"},
@@ -319,6 +333,14 @@ PATIENTS = [
         binary={"ante_2008": 0, "anteCardioVasc": 0, "anteDiab": 0, "delayedGraftFunc": 0, "Rejet_1an": 0},
         categ={"typeD_ext": 1, "techEpu3cl": 1},   # DCD non cérébrovasc. ; hémodialyse
         follow=DEFAULT_FOLLOW,
+        short={"fr": "Patient B", "en": "Patient B"},
+    ),
+    # 3e onglet : patient vierge. Suivi longitudinal vide + covariables aux valeurs par
+    # défaut (dicts vides → repli sur le défaut de chaque champ), à remplir intégralement.
+    Patient(
+        "N", {"fr": "Nouveau patient — à saisir", "en": "New patient — enter data"},
+        cont={}, binary={}, categ={}, follow=BLANK_FOLLOW,
+        short={"fr": "➕ Nouveau patient", "en": "➕ New patient"},
     ),
 ]
 PATIENTS_BY_KEY = {p.key: p for p in PATIENTS}

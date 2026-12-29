@@ -73,3 +73,35 @@ def risk_at(res: pd.DataFrame, delta: float) -> float:
     x = np.concatenate([[0.0], res["delta"].to_numpy(dtype=float)])
     y = np.concatenate([[0.0], res["pi"].to_numpy(dtype=float)])
     return float(np.interp(delta, x, y))
+
+
+def predict_trends(model, baseline: pd.DataFrame, longitudinal: dict,
+                   landmark: float, horizon: float, n_points: int = 60) -> dict:
+    """Espérance E[y(t)] de chaque marqueur longitudinal, en unités cliniques.
+
+    S'appuie sur JointModel.predict_longitudinal : pour le patient, le mode a posteriori
+    des effets aléatoires est estimé à partir de l'historique jusqu'à `landmark`, puis la
+    trajectoire du marqueur est reconstruite sur une grille de temps (ajustement jusqu'à t,
+    prévision au-delà). La valeur renvoyée par le modèle est sur l'échelle modèle
+    (log pour créat/prot, probabilité pour le DSA) ; on la ramène à l'unité du marqueur
+    via Marker.inverse.
+
+    Retourne {clé marqueur: (times, values)} — times en années depuis M12.
+    """
+    grid = np.linspace(0.0, float(landmark) + float(horizon), n_points)
+    df = model.predict_longitudinal(
+        new_data_baseline=baseline.copy(),
+        new_data_long={k: v.copy() for k, v in longitudinal.items()},
+        id_var=spec.ID_VAR,
+        pred_times=grid,
+        last_time=np.array([float(landmark)]),
+        scale="response",
+    )
+    by_key = {m.key: m for m in spec.MARKERS}
+    out = {}
+    for key, g in df.groupby("marker"):
+        g = g.sort_values("time")
+        m = by_key[key]
+        y_clin = np.asarray(m.inverse(pd.Series(g["pred"].to_numpy(dtype=float))), dtype=float)
+        out[key] = (g["time"].to_numpy(dtype=float), y_clin)
+    return out

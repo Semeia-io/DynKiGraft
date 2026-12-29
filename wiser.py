@@ -106,6 +106,9 @@ button:focus-visible {{ outline: 2px solid var(--wr-purple) !important; outline-
   border: 1px solid var(--wr-grey-medium) !important; margin-left: -1px; color: var(--wr-grey) !important; background: #fff !important;
   font-size: 16px; padding: 8px 16px; box-shadow: none !important;
 }}
+/* 1er bouton : pas de décalage négatif, sinon son coin gauche est rogné par le conteneur
+   (overflow hidden de baseweb) — cf. sélecteur de patient rogné à gauche. */
+[data-testid="stButtonGroup"] button:first-child {{ margin-left: 0 !important; }}
 [data-testid="stButtonGroup"] button[aria-checked="true"] {{
   background: var(--wr-purple-light) !important; color: var(--wr-purple) !important;
 }}
@@ -153,6 +156,16 @@ button:focus-visible {{ outline: 2px solid var(--wr-purple) !important; outline-
 .wr-pill.purple .l {{ color: var(--wr-purple-medium); }}
 .wr-pill.grey {{ background: var(--wr-grey-light); color: var(--wr-black); }}
 .wr-pill.grey .l {{ color: var(--wr-grey); }}
+/* Score vedette : un seul chiffre mis en avant (ex. risque à 5 ans) */
+.wr-score {{ background: var(--wr-pink-light); border-radius: 12px; padding: 20px 24px;
+  margin: .5rem 0 1.25rem; display:flex; flex-direction:column; align-items:flex-start; }}
+.wr-score-eyebrow {{ font-size:.75rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase;
+  color: var(--wr-pink-medium); margin-bottom:.1rem; }}
+.wr-score-value {{ font-size:3.25rem; line-height:1.05; font-weight:600; color: var(--wr-pink); }}
+.wr-score-title {{ font-size:1rem; font-weight:500; color: var(--wr-black); margin-top:.5rem; }}
+.wr-score-caption {{ font-size:.8125rem; line-height:1.2rem; color: var(--wr-grey); margin-top:.15rem; }}
+.wr-score-note {{ margin-top:.9rem; font-size:.75rem; font-weight:500; color: var(--wr-purple);
+  background: var(--wr-purple-light); border-radius:9999px; padding:5px 14px; }}
 .wr-empty {{ border: 1px dashed var(--wr-grey-medium); border-radius: 8px; padding: 2.5rem 1.5rem;
   text-align:center; color: var(--wr-grey); }}
 .wr-muted {{ color: var(--wr-grey); font-size: .875rem; }}
@@ -196,6 +209,19 @@ def pills(items: list[tuple[str, str, str]]) -> None:
         f'<div class="wr-pill {c}"><span class="v">{v}</span><span class="l">{l}</span></div>' for v, l, c in items
     )
     st.html(f'<div class="wr-pills">{body}</div>')
+
+
+def score_hero(value: str, eyebrow: str, title: str, caption: str, note: str | None = None) -> None:
+    """Score unique mis en avant (ex. risque d'échec à 5 ans). `note` = pastille facultative."""
+    note_html = f'<div class="wr-score-note">{note}</div>' if note else ""
+    st.html(
+        f'<div class="wr-score">'
+        f'<div class="wr-score-eyebrow">{eyebrow}</div>'
+        f'<div class="wr-score-value">{value}</div>'
+        f'<div class="wr-score-title">{title}</div>'
+        f'<div class="wr-score-caption">{caption}</div>'
+        f"{note_html}</div>"
+    )
 
 
 def footer(text: str) -> None:

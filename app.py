@@ -1,7 +1,7 @@
 """Prototype RUO — prédiction dynamique avec un modèle conjoint jmrespy.
 
 Modèle : Dynkigraft (rejet / échec de greffe rénale).
-Lancement : streamlit run app.py   (avec PYTHONPATH pointant sur la racine du dépôt jmrespy)
+Lancement : streamlit run app.py   (jmrespy installé via requirements.txt)
 """
 
 import hashlib

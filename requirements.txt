@@ -19,3 +19,6 @@ pymc==5.0.2
 # Interface
 streamlit==1.65.0
 plotly==7.1.0
+# Librairie de modélisation, figée sur un commit (predict_longitudinal requis par predict.py).
+# Archive plutôt que git+https : pas besoin de git dans l'image.
+jmrespy @ https://github.com/Semeia-io/jmrespy/archive/4ce1ba99d5e0ee8d0ec803e6c1cc47656f40102c.tar.gz

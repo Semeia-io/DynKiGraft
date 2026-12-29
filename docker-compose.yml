@@ -3,21 +3,21 @@
 # son port 8501, à placer au besoin derrière un proxy/TLS géré à l'extérieur.
 #
 # Build et publication de l'image :
-#   JMRESPY_VERSION=1.0.0 docker compose build
-#   JMRESPY_VERSION=1.0.0 docker compose push
+#   DYNKIGRAFT_VERSION=1.0.0 docker compose build
+#   DYNKIGRAFT_VERSION=1.0.0 docker compose push
 # Déploiement (image déjà publiée) :
-#   JMRESPY_VERSION=1.0.0 docker compose up -d
+#   DYNKIGRAFT_VERSION=1.0.0 docker compose up -d
 services:
-  jmrespy:
+  dynkigraft:
     build:
-      context: ../
-      dockerfile: ./streamlit_app/Dockerfile
-    # La production tourne sur amd64. Le Dockerfile ne pose plus de pin --platform
+      context: .
+      dockerfile: Dockerfile
+    # La production tourne sur amd64. Le Dockerfile ne pose pas de pin --platform
     # (pour autoriser les builds arm en local) : on fige donc ici la plateforme de
     # build et d'exécution du service de production.
     platform: linux/amd64
-    image: ghcr.io/semeia-io/data-corner/jmrespy:${JMRESPY_VERSION:-latest}
-    container_name: jmrespy-ruo
+    image: ghcr.io/semeia-io/data-corner/dynkigraft:${DYNKIGRAFT_VERSION:-latest}
+    container_name: dynkigraft
     restart: unless-stopped
     ports:
       - "8501:8501"

@@ -1,16 +1,13 @@
-# Développement local. Lancer DEPUIS ce dossier :
+# Développement local. Lancer depuis la racine du dépôt :
 #   docker compose -f docker-compose.local.yml up --build
 # puis ouvrir http://localhost:8501
-#
-# Le contexte de build est le dépôt parent (../) pour embarquer le paquet jmrespy/,
-# voisin de streamlit_app/ (cf. streamlit_app/Dockerfile).
 services:
-  jmrespy:
+  dynkigraft:
     build:
-      context: ../
-      dockerfile: ./streamlit_app/Dockerfile
-    image: jmrespy-ruo:local
-    container_name: jmrespy-ruo
+      context: .
+      dockerfile: Dockerfile
+    image: dynkigraft:local
+    container_name: dynkigraft
     restart: unless-stopped
     ports:
       - "8501:8501"
@@ -22,4 +19,3 @@ services:
     # montage ci-dessous — il superpose le code local au code embarqué dans l'image :
     # volumes:
     #   - ./:/app
-    #   - ../jmrespy:/opt/jmrespy/jmrespy

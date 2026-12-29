@@ -14,7 +14,7 @@ import model_spec as spec
 
 
 def load_model(path: str = spec.MODEL_PATH):
-    # jmrespy doit être importable (pip install du dépôt) pour désérialiser le modèle
+    # jmrespy doit être importable (installé via requirements.txt) pour désérialiser le modèle
     import jmrespy.jointModel as jm
 
     # Contournement d'un bug de jmrespy 1.5.0 : Survfit_CIF borne la probabilité avec le `min` natif

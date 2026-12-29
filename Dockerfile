@@ -1,11 +1,8 @@
-# Image construite depuis la RACINE du dépôt jmrespy (le contexte doit inclure le
-# paquet `jmrespy/`, voisin de `streamlit_app/`). Via docker compose, le contexte
-# est fixé à `../` et ce fichier est désigné par `streamlit_app/Dockerfile` ; en
-# direct :
-#   docker build -f streamlit_app/Dockerfile -t jmrespy-ruo .
+# Image construite depuis la racine de ce dépôt :
+#   docker build -t dynkigraft .
 #
 # Pas de pin `--platform` ici (pour autoriser les builds arm en local). La plateforme
-# de production est figée côté docker-compose.yml (service `jmrespy`, linux/amd64).
+# de production est figée côté docker-compose.yml (service `dynkigraft`, linux/amd64).
 FROM python:3.10-slim
 
 WORKDIR /app
@@ -14,8 +11,7 @@ WORKDIR /app
 # calcul resteraient dans le tampon au lieu d'apparaître dans les logs du conteneur.
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1 \
-    PYTHONPATH=/opt/jmrespy
+    PIP_NO_CACHE_DIR=1
 
 # build-essential : certaines versions figées (pymc 5.0.2, statsmodels 0.13.2…)
 # peuvent n'avoir aucune wheel pour python:3.10-slim et se compiler depuis les
@@ -25,20 +21,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends build-essential
 
 # Dépendances d'abord, isolées du reste du code : tant que requirements.txt ne
 # change pas, Docker réutilise cette couche d'installation au lieu de tout
-# réinstaller à chaque modification d'une page ou d'un module.
-COPY streamlit_app/requirements.txt .
+# réinstaller à chaque modification d'une page ou d'un module. jmrespy est installé
+# ici, depuis l'archive GitHub du commit figé dans requirements.txt.
+COPY requirements.txt .
 RUN pip install -r requirements.txt
-
-# jmrespy n'a pas de __init__.py (pip install produirait un paquet vide) : on le
-# place sur le PYTHONPATH. COPY d'un RÉPERTOIRE pour conserver la structure du
-# paquet (jmrespy/ et jmrespy/utils/). Copié avant le code applicatif car il change
-# rarement : la couche reste en cache tant que la librairie n'évolue pas.
-COPY jmrespy /opt/jmrespy/jmrespy
 
 # Code de l'app en dernier (change le plus souvent) pour préserver le cache des
 # couches précédentes. MODEL_PATH est relatif ("models/Dynkigraft.sav") : c'est
 # WORKDIR=/app qui doit contenir models/, ce que garantit ce COPY.
-COPY streamlit_app/ .
+COPY . .
 
 EXPOSE 8501
 

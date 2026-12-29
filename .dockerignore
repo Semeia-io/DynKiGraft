@@ -1,0 +1,27 @@
+# Réduit le contexte de build aux fichiers de l'app.
+.git
+.gitignore
+**/__pycache__/
+*.pyc
+*.pyo
+**/.DS_Store
+
+# Environnements virtuels locaux, jamais nécessaires dans l'image.
+.venv/
+venv/
+env/
+
+# IDE / outillage local
+.idea/
+.vscode/
+
+# Secrets Streamlit éventuels : ne jamais embarquer dans l'image.
+**/.streamlit/secrets.toml
+.env
+.env.*
+
+# Inutile à l'exécution
+apercu.png
+docker-compose*.yml
+Dockerfile
+.dockerignore

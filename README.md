@@ -3,6 +3,8 @@
 Demonstration interface (Research Use Only) for dynamic prediction with a joint longitudinal–survival
 model trained with [jmrespy](https://github.com/Semeia-io/jmrespy).
 
+**Live app: [dynkigraft.semeia.io](https://dynkigraft.semeia.io)**
+
 Model: **Dynkigraft** (`models/Dynkigraft.sav`) — kidney graft failure. Three longitudinal markers
 (creatinine, proteinuria, anti-HLA class II DSA) and two cause-specific competing risks: graft failure
 (return to dialysis) and death with a functioning graft. See [`models/Dynkigraft.md`](models/Dynkigraft.md)
@@ -11,9 +13,6 @@ for the model card: inputs, encoding, assumptions and known limitations.
 - Methodology: [shared random-effects joint model](https://pubmed.ncbi.nlm.nih.gov/41074699/) for
   multivariate longitudinal and competing-risks survival data (the DynKiGraft paper itself is forthcoming).
 - Training data: French [DIVAT](https://www.divat.fr) cohort.
-
-Observed compute times: about 0.3 s per prediction without simulation, about 0.3 s per Monte Carlo
-simulation for the 95% CI (50 simulations ≈ 15 s).
 
 ## Structure
 

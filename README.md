@@ -1,8 +1,7 @@
 # DynKiGraft · RUO demonstrator
 
 Demonstration interface (Research Use Only) for dynamic prediction with a joint longitudinal–survival
-model trained with [jmrespy](https://github.com/Semeia-io/jmrespy), built on Sêmeia's **Wiser** design
-system.
+model trained with [jmrespy](https://github.com/Semeia-io/jmrespy).
 
 Model: **Dynkigraft** (`models/Dynkigraft.sav`) — kidney graft failure. Three longitudinal markers
 (creatinine, proteinuria, anti-HLA class II DSA) and two cause-specific competing risks: graft failure
@@ -23,7 +22,7 @@ simulation for the 95% CI (50 simulations ≈ 15 s).
 | `app.py` | Streamlit interface (input, computation, charts, export) |
 | `model_spec.py` | **The only file to adapt for another model**: covariates, markers, events, encoding |
 | `predict.py` | Model loading, calls to `JointModel.Survfit_CIF` and `JointModel.predict_longitudinal`, no Streamlit dependency (reusable in an API) |
-| `wiser.py` | Wiser tokens, component CSS, Plotly template |
+| `wiser.py` | UI styling: colour tokens, component CSS, Plotly template |
 | `i18n.py` | FR/EN labels |
 | `.streamlit/config.toml` | Streamlit theme (colours, Inter font, radii) |
 | `models/Dynkigraft.sav` | Trained model (joblib) |
